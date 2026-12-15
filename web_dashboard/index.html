@@ -1,0 +1,237 @@
+﻿<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Robot AI · Log thật</title>
+<meta name="description" content="Client WebSocket + log cho Server_AI.py: thu mic hoặc nạp WAV, gửi PCM 16 kHz như ESP32, hiển thị nguyên văn JSON, audio, độ trễ và lỗi.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231d1a4a'/%3E%3Ccircle cx='11' cy='14' r='3' fill='%23fff'/%3E%3Ccircle cx='21' cy='14' r='3' fill='%23fff'/%3E%3Cpath d='M10 21q6 5 12 0' stroke='%23ff5fa8' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="topMain">
+      <h1>Robot AI <span class="h1tag">log thật</span></h1>
+      <p class="lede">Client WebSocket cho <code>Server_AI.py</code>. Website đóng vai ESP32: thu mic (hoặc nạp WAV), gửi PCM 16 kHz, rồi hiển thị nguyên văn những gì server trả về — JSON cảm xúc, audio, <code>DONE</code>, độ trễ, lỗi. Tab <b>Log server</b> còn chiếu thẳng stdout của server, kể cả khi bạn đang nói chuyện với robot thật. Không mock, không sửa code chính.</p>
+      <p class="links">
+        <a class="pill" href="#card-log">Log <span aria-hidden="true">↓</span></a>
+        <a class="pill" href="#card-proto">Giao thức <span aria-hidden="true">↓</span></a>
+        <a class="pill" href="https://sakuga-vfx.vercel.app" target="_blank" rel="noopener">Giao diện Sakuga VFX <span aria-hidden="true">↗</span></a>
+      </p>
+    </div>
+    <div class="livebox" aria-live="polite">
+      <i class="dot idle" id="liveDot"></i>
+      <div>
+        <b id="liveText">Chưa kết nối</b>
+        <small id="liveSub">ws://localhost:8765</small>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid">
+
+    <!-- ============ KẾT NỐI ============ -->
+    <section class="card full" id="card-link">
+      <h2>Kết nối <span>Server_AI.py · ws · 8765</span></h2>
+      <p class="how">Chạy <code>start_all.bat</code> để web tự chạy <code>Server_AI.py</code> và bắt log server; hoặc chạy <code>python Server_AI.py</code> riêng (vẫn kết nối được, nhưng tab Log server sẽ không thấy stdout). Nếu mở trang từ điện thoại, đổi <code>localhost</code> thành IP máy tính.</p>
+      <div class="stage tight">
+        <div class="rowline">
+          <div class="grow">
+            <sakuga-input id="wsUrl" class="w100" label="WebSocket URL" placeholder="ws://localhost:8765" value="ws://localhost:8765" style="--sk-input-width:100%"></sakuga-input>
+          </div>
+          <sakuga-button id="btnConnect">Kết nối</sakuga-button>
+          <sakuga-button id="btnPing" variant="secondary" disabled>Ping</sakuga-button>
+        </div>
+
+        <div class="rowline flexwrap mt">
+          <span class="chip"><i class="dot idle" id="connDot"></i><span id="connText">Chưa kết nối</span></span>
+          <span class="chip">Nhận <b id="rxBytes">0 B</b></span>
+          <span class="chip">Gửi <b id="txBytes">0 B</b></span>
+          <sakuga-toggle id="autoRe" label="Tự kết nối lại" checked></sakuga-toggle>
+        </div>
+        <p class="hint" id="linkHint">Ping gửi <code>"END"</code> rỗng — server trả lời ngay mà không gọi STT, dùng để đo vòng phản hồi.</p>
+      </div>
+    </section>
+
+    <!-- ============ MẶT ROBOT ============ -->
+    <section class="card" id="card-face">
+      <h2>Mặt robot <span>240 × 240</span></h2>
+      <p class="how">Dựng lại <code>drawFace()</code> từ <code>face_params.json</code>, chạy theo cảm xúc server trả về.</p>
+      <div class="stage faceStage">
+        <div class="bezel">
+          <canvas id="face" width="480" height="480" aria-label="Mặt robot"></canvas>
+        </div>
+        <div class="faceMeta">
+          <div class="emoName" id="emoName">neutral</div>
+          <div class="emoVi" id="emoVi">bình thường</div>
+          <div class="stateChip" id="faceState" data-s="IDLE">IDLE · chờ</div>
+        </div>
+      </div>
+      <div class="faceTools">
+        <button class="pill" type="button" data-face-act="blink">Nháy mắt</button>
+        <button class="pill" type="button" data-face-act="speak">Nói thử</button>
+        <button class="pill" type="button" data-face-act="sleep">Buồn ngủ</button>
+        <label class="pill filepill" tabindex="0">Nạp params…<input type="file" id="faceFile" accept="application/json,.json" hidden></label>
+      </div>
+      <div class="acts facePadWrap">
+        <div class="pad" id="pad" aria-label="Chọn cảm xúc xem trước"></div>
+      </div>
+    </section>
+
+    <!-- ============ LOG ============ -->
+    <section class="card" id="card-log">
+      <h2>Log thật <span>WebSocket + stdout</span></h2>
+      <p class="how">Mọi frame qua WebSocket đều được ghi: PCM gửi đi, JSON cảm xúc, audio nhận về, <code>DONE</code>, lỗi. Tab <b>Log server</b> chiếu nguyên văn stdout của <code>Server_AI.py</code> — kể cả khi ESP32 thật đang nói chuyện. Xuất được JSONL/CSV.</p>
+      <div class="stage tight">
+        <sakuga-tabs id="viewTabs" label="Chế độ xem">
+          <option value="tech" selected>Log kỹ thuật</option>
+          <option value="talk">Hội thoại</option>
+          <option value="server">Log server</option>
+        </sakuga-tabs>
+
+        <div class="toolbar">
+          <div class="grow">
+            <sakuga-input id="logSearch" class="w100" label="Tìm trong log" placeholder="Tìm cảm xúc, chữ, loại…" style="--sk-input-width:100%"></sakuga-input>
+          </div>
+          <sakuga-checkbox id="autoScroll" checked>Tự cuộn</sakuga-checkbox>
+        </div>
+
+        <div class="srvbar" id="srvBar" hidden>
+          <span class="chip"><i class="dot idle" id="srvDot"></i><span id="srvState">Đang nối cầu log…</span></span>
+          <div class="rowline">
+            <button class="pill xs" type="button" id="btnSrvSave">Tải .log</button>
+            <button class="pill xs" type="button" id="btnSrvClear">Xoá log server</button>
+          </div>
+        </div>
+
+        <div class="logwrap">
+          <div class="pane" id="techPane" aria-live="polite"></div>
+          <div class="pane" id="talkPane" hidden></div>
+          <div class="pane" id="srvPane" hidden aria-live="polite"></div>
+        </div>
+
+        <div class="logfoot">
+          <div class="chips" id="filters">
+            <button class="pill xs on" type="button" data-filter="all">Tất cả</button>
+            <button class="pill xs" type="button" data-filter="turn">Lượt</button>
+            <button class="pill xs" type="button" data-filter="audio">Âm thanh</button>
+            <button class="pill xs" type="button" data-filter="sys">Hệ thống</button>
+            <button class="pill xs" type="button" data-filter="err">Lỗi</button>
+          </div>
+          <div class="rowline">
+            <sakuga-button id="btnExportJson" variant="secondary" class="mini">JSONL</sakuga-button>
+            <sakuga-button id="btnExportCsv" variant="secondary" class="mini">CSV</sakuga-button>
+            <sakuga-button id="btnClear" variant="secondary" class="mini">Xoá</sakuga-button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ THU & GỬI ============ -->
+    <section class="card" id="card-play">
+      <h2>Thu &amp; gửi <span>giả lập ESP32</span></h2>
+      <p class="how">Thu mic hoặc nạp file, chuyển thành PCM 16-bit 16 kHz rồi gửi đúng như firmware. Kéo–thả file âm thanh vào thẻ này cũng được.</p>
+      <div class="stage tight playStage">
+        <div class="rowline flexwrap">
+          <sakuga-button id="btnMic" disabled>Thu mic</sakuga-button>
+          <label class="pill filepill" id="wavLabel">Nạp WAV…<input type="file" id="wavFile" accept="audio/*" hidden></label>
+          <button class="pill" type="button" id="btnTone" disabled>Sine 1s</button>
+          <span class="chip">tối đa 12 s</span>
+        </div>
+
+        <div class="level">
+          <div class="lvlbar"><i id="micFill"></i></div>
+          <span class="mono" id="micVal">0</span>
+          <span class="mono" id="recTime">0.0 s</span>
+        </div>
+
+        <div class="wavebox">
+          <canvas id="wave" height="64"></canvas>
+          <span class="waveHint" id="waveHint">audio server trả về</span>
+        </div>
+
+        <sakuga-progress id="pipeline" label="Tiến trình xử lý"></sakuga-progress>
+
+        <div class="rowline flexwrap small">
+          <span class="chip">Phản hồi <b id="turnMs">—</b></span>
+          <span class="chip">Audio về <b id="turnAudio">—</b></span>
+        </div>
+
+        <p class="hint">Mic cần mở bằng <code>localhost</code> hoặc HTTPS mới xin được quyền. Từ máy khác trong LAN, dùng file WAV.</p>
+      </div>
+      <div class="acts playActs">
+        <sakuga-slider id="vol" label="Âm lượng" value="70" style="--sk-slider-width:170px"></sakuga-slider>
+        <span class="hint inline">phát lại audio PCM server trả về</span>
+      </div>
+    </section>
+
+    <!-- ============ GIAO THỨC + THỐNG KÊ ============ -->
+    <div class="stack">
+
+      <section class="card" id="card-proto">
+        <h2>Giao thức <span>ESP32 ⇄ Server_AI.py</span></h2>
+        <p class="how">Đúng như <code>robot_ai.ino</code>: PCM 16-bit, 16 kHz, một kênh, rồi chữ <code>"END"</code>. Server trả JSON cảm xúc, các gói PCM và <code>"DONE"</code>.</p>
+        <div class="stage tight">
+          <pre class="proto"><span class="c-out">ESP32 → server</span>   [ … PCM16 16 kHz … ]  +  <em>"END"</em>          <span class="c-note">text</span>
+<span class="c-in">server → ESP32</span>   <em>{"emotion":"happy","text":"Chào bạn!"}</em>
+<span class="c-in">server → ESP32</span>   [ … PCM16 16 kHz … ]                 <span class="c-note">gói 4096 B</span>
+<span class="c-in">server → ESP32</span>   <em>"DONE"</em></pre>
+          <div class="chips">
+            <span class="chip">32 nhãn cảm xúc</span>
+            <span class="chip">RMS &lt; 200 → bỏ qua</span>
+            <span class="chip">giữ 10 tin gần nhất</span>
+            <span class="chip">TTS Google → Edge</span>
+          </div>
+          <ul class="facts">
+            <li><b>PCM</b> little-endian, 16-bit, 16 kHz, mono.</li>
+            <li><b>Gửi</b> từng gói 4096 B rồi <code>"END"</code>.</li>
+            <li><b>Bỏ qua</b> nếu &lt; 9600 B (~0,3 s) hoặc RMS &lt; 200.</li>
+            <li><b>Tối đa</b> 12 s mỗi lượt, như firmware ESP32.</li>
+          </ul>
+          <p class="hint">Website này là một ESP32 thứ hai: cùng cổng, cùng định dạng, chỉ khác là có màn hình log. <code>Server_AI.py</code> không bị sửa. Tab <b>Log server</b> đọc stdout của tiến trình server, nên vẫn thấy log khi robot thật nói chuyện.</p>
+        </div>
+      </section>
+
+      <section class="card" id="card-stats">
+        <h2>Thống kê <span>phiên này</span></h2>
+        <p class="how">Đếm theo lượt trả lời thật, không phải theo gói tin.</p>
+        <div class="stage tight">
+          <div class="kpis">
+            <div class="kpi"><b id="kTurn">0</b><span>lượt</span></div>
+            <div class="kpi"><b id="kE2E">—</b><span>ms phản hồi</span></div>
+            <div class="kpi"><b id="kAudio">0 B</b><span>audio về</span></div>
+            <div class="kpi"><b id="kErr">0</b><span>lỗi</span></div>
+          </div>
+          <div class="barlist" id="emoBars"></div>
+          <div class="rowline btwn">
+            <span class="hint" id="statsHint">Chưa có lượt nào.</span>
+            <button class="pill xs" type="button" id="btnResetStats">Đặt lại</button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+  </main>
+
+  <p class="note">Giao diện lấy cảm hứng từ <a href="https://sakuga-vfx.vercel.app" target="_blank" rel="noopener">Sakuga VFX</a> của finktheartist, MIT. Log WebSocket lưu trong <code>localStorage</code> của trình duyệt; xoá log là xoá hẳn. Log server là stdout trực tiếp, không lưu lại — chạy <code>start_all.bat</code> để bật cầu log. Cầu log chỉ nên dùng trong LAN tin cậy. Mặt robot đọc bản sao <code>face_params.json</code> — file gốc không bị động tới.</p>
+</div>
+
+<sakuga-toast id="toast"></sakuga-toast>
+
+<script src="sakuga-vfx/button.js"></script>
+<script src="sakuga-vfx/input.js"></script>
+<script src="sakuga-vfx/tabs.js"></script>
+<script src="sakuga-vfx/toggle.js"></script>
+<script src="sakuga-vfx/slider.js"></script>
+<script src="sakuga-vfx/checkbox.js"></script>
+<script src="sakuga-vfx/rating.js"></script>
+<script src="sakuga-vfx/progress.js"></script>
+<script src="sakuga-vfx/toast.js"></script>
+<script src="assets/face-params.js"></script>
+<script src="assets/face.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
