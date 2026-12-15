@@ -704,6 +704,28 @@
       "blush": 0.0,
       "extra": 0,
       "color": 0
+    },
+    "tickled": {
+      "eyeStyle": 0,
+      "eyeStyleR": 4,
+      "eyeRx": 26,
+      "eyeRy": 29,
+      "pupil": 12,
+      "gazeX": -8,
+      "gazeY": 5,
+      "eyeDy": 0,
+      "lid": 2,
+      "lidDepth": 9,
+      "mouthStyle": 0,
+      "mouthX": 120,
+      "mouthY": 174,
+      "mouthRx": 24,
+      "mouthRy": 10,
+      "mouthTh": 5,
+      "mouthR": 2,
+      "blush": 0.72,
+      "extra": 0,
+      "color": 0
     }
   }
 }

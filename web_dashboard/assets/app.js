@@ -19,7 +19,7 @@
     'playful', 'sad', 'angry', 'furious', 'disappointed', 'frustrated', 'lonely',
     'guilty', 'shy', 'curious', 'confused', 'surprised', 'thinking', 'focused',
     'suspicious', 'bored', 'sleepy', 'sleeping', 'tired', 'sick', 'dizzy',
-    'wink', 'winking', 'crying',
+    'wink', 'winking', 'crying', 'tickled',
   ];
   const EMO_VI = {
     neutral: 'bình thường', happy: 'vui', excited: 'phấn khích', joyful: 'hân hoan',
@@ -30,6 +30,7 @@
     thinking: 'suy nghĩ', focused: 'tập trung', suspicious: 'nghi ngờ', bored: 'chán',
     sleepy: 'buồn ngủ', sleeping: 'đang ngủ', tired: 'mệt', sick: 'ốm',
     dizzy: 'chóng mặt', wink: 'nháy mắt', winking: 'nháy mắt', crying: 'khóc',
+    tickled: 'ngại ngùng, thích được chọc ghẹo',
   };
   const STATE_VI = { IDLE: 'IDLE · chờ', LISTEN: 'ĐANG NGHE', THINK: 'ĐANG NGHĨ', SPEAK: 'ĐANG NÓI' };
 

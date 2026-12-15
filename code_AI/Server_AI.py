@@ -4,11 +4,14 @@ from openai import OpenAI
 import array, math
 import os
 from dotenv import load_dotenv
+from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 # Lấy Groq API Key
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+
 
 if not GROQ_API_KEY:
     raise ValueError("Thiếu GROQ_API_KEY trong file .env")
@@ -29,18 +32,19 @@ Bạn là một chú robot AI nhỏ đáng yêu và thân thiện.
 
 Nhiệm vụ:
 - Giao tiếp tự nhiên với người dùng bằng tiếng Việt, ngắn gọn 1-2 câu.
-- Chọn đúng 1 nhãn cảm xúc phù hợp nhất với ngữ cảnh trong danh sách 31 nhãn sau:
-neutral, happy, excited, joyful, love, proud, relaxed, grateful, playful, sad, angry, furious, disappointed, frustrated, lonely, guilty, shy, curious, confused, surprised, thinking, focused, suspicious, bored, sleepy, sleeping, tired, sick, dizzy, winking, crying.
+- Chọn đúng 1 nhãn cảm xúc phù hợp nhất với ngữ cảnh trong danh sách 33 nhãn sau:
+neutral, happy, excited, joyful, love, proud, relaxed, grateful, playful, sad, angry, furious, disappointed, frustrated, lonely, guilty, shy, curious, confused, surprised, thinking, focused, suspicious, bored, sleepy, sleeping, tired, sick, dizzy, wink, winking, crying, tickled.
+- Dùng "tickled" khi robot ngại ngùng, cười mỉm, thích thú vì bị chọc ghẹo hoặc cù lét.
 
 Định dạng đầu ra bắt buộc (chỉ trả về JSON):
 {"emotion": "nhãn_cảm_xúc", "text": "Nội dung trả lời"}
 """
-# Danh sách 32 nhãn chuẩn khớp 100% với parseEmo() trên ESP32
+# Danh sách 33 nhãn chuẩn khớp 100% với parseEmo() trên ESP32
 VALID_EMOS = {
     "neutral", "happy", "excited", "joyful", "love", "proud", "relaxed", "grateful", "playful",
     "sad", "angry", "furious", "disappointed", "frustrated", "lonely", "guilty", "shy",
     "curious", "confused", "surprised", "thinking", "focused", "suspicious", "bored",
-    "sleepy", "sleeping", "tired", "sick", "dizzy", "wink", "winking", "crying"
+    "sleepy", "sleeping", "tired", "sick", "dizzy", "wink", "winking", "crying", "tickled"
 }
 
 
@@ -153,6 +157,35 @@ async def handler(ws):
         if isinstance(msg, bytes):
             audio += msg
             continue
+
+
+        if msg == "TOUCH_5":
+                print("Sự kiện: Bị chạm trêu chọc lần thứ 5!")
+                history.append({"role": "user", "content": "Bạn đang bị trêu ngại ngùng"})
+                try:
+                    ans = await asyncio.to_thread(llm, history)
+                except Exception as e:
+                    print("LLM lỗi:", e)
+                    ans = {"emotion": "tickled", "text": "Hihi nhột quá đi, đừng chọc mình nữa mà!"}
+
+                history.append({"role": "assistant", "content": json.dumps(ans, ensure_ascii=False)})
+                history[:] = history[:1] + history[-10:]
+
+                # Ép cứng cảm xúc về tickled để khớp với mặt trên ESP32
+                payload_esp = {"emotion": "tickled", "text": ans["text"]}
+                print(f"Robot [tickled]: {ans['text']}")
+                await ws.send(json.dumps(payload_esp, ensure_ascii=False))
+
+                if ans["text"]:
+                    try:
+                        speech = await tts(ans["text"])
+                        for i in range(0, len(speech), 4096):
+                            await ws.send(speech[i:i + 4096])
+                    except Exception as e:
+                        print("TTS lỗi:", e)
+                await ws.send("DONE")
+                continue
+        
         if msg != "END":
             continue
         pcm, audio = bytes(audio), bytearray()

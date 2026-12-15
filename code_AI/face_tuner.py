@@ -52,7 +52,7 @@ EMOTIONS = [
     "playful", "sad", "angry", "furious", "disappointed", "frustrated", "lonely",
     "guilty", "shy", "curious", "confused", "surprised", "thinking", "focused",
     "suspicious", "bored", "sleepy", "sleeping", "tired", "sick", "dizzy",
-    "wink", "winking", "crying",
+    "wink", "winking", "crying", "tickled",
 ]
 
 # eyeStyle
@@ -238,6 +238,12 @@ TUNED.update({
     "dizzy":     mk(eyeRx=26, eyeRy=30, pupil=5, gazeX=0, gazeY=2,
                     mouthStyle=M_WAVY, mouthX=120, mouthY=176,
                     mouthRx=12, mouthRy=6),
+    # --- bi choc gheo: ngai ngung, cuoi mim, thich thu ---
+    "tickled":   mk(eyeStyle=E_ELLIPSE, eyeStyleR=E_ARC_D,
+                    eyeRx=26, eyeRy=29, pupil=12, gazeX=-8, gazeY=5,
+                    lid=L_OUTER, lidDepth=9,
+                    mouthStyle=M_SMILE, mouthX=120, mouthY=174,
+                    mouthRx=24, mouthRy=10, mouthTh=5, mouthR=2, blush=0.72),
 })
 
 DEFAULTS = TUNED
@@ -259,9 +265,11 @@ ANIM = {
     "frustrated": "shake",
     "sleepy":     "zzz",      # z z troi len
     "sleeping":   "zzz",
+    "tickled":    "tickle",   # ngai nguong cuoi mim + thich thu khi bi choc gheo
 }
 
 SAVE_FILE = "face_params.json"
+TICKLE_MS = 8000.0          # animation tickled dai 8 giay/lap
 
 
 # ---------------------------------------------------------------- ve hinh
@@ -316,6 +324,14 @@ def mouth_arc(cv, cx, cy, rx, ry, th, smile, col):
         cv.rect(cx - rx - 1, cy, 2 * rx + 3, ry + 2, BG)
 
 
+def draw_heart(cv, cx, cy, s, col):
+    """Trai tim nho (*chu mieng*) cho animation tickled."""
+    cv.circle(cx - s * 0.42, cy - s * 0.22, s * 0.48, col)
+    cv.circle(cx + s * 0.42, cy - s * 0.22, s * 0.48, col)
+    cv.tri((cx - s * 0.88, cy - s * 0.02), (cx + s * 0.88, cy - s * 0.02),
+           (cx, cy + s * 1.02), col)
+
+
 def draw_eye(cv, cx, cy, rx, ry, col, pr, gx, gy):
     """Port cua drawEye() trong firmware."""
     if ry < 4:
@@ -345,6 +361,10 @@ def render_face(params, emo="neutral", state="IDLE", t=0.0, animate=False,
     anim = ANIM.get(emo, "default")
     if state in ("LISTEN", "THINK") and emo != "neutral":
         anim = "default"
+    tickle = animate and anim == "tickle"
+    tickle_ph = ((t % TICKLE_MS) / TICKLE_MS) if tickle else 0.0
+    tickle_peek = tickle and 0.30 <= tickle_ph < 0.52   # ngai nguong nhin di
+    tickle_shut = tickle and 0.52 <= tickle_ph < 0.76   # nhim mat cuoi khuc khich
 
     shown = p
     if state in ("LISTEN", "THINK"):
@@ -362,6 +382,9 @@ def render_face(params, emo="neutral", state="IDLE", t=0.0, animate=False,
         elif anim == "shake":
             gx = int(math.sin(t / 80.0) * 4)
             gy = int(math.sin(t / 110.0) * 2)
+        elif anim == "tickle":
+            gx = int(math.sin(t / 95.0) * 2) - 7
+            gy = 4 + int(math.sin(t / 120.0) * 1)
         else:
             gx = int(math.sin(t / 1700.0) * p["gazeX"])
             gy = int(math.sin(t / 2300.0) * p["gazeY"])
@@ -387,17 +410,35 @@ def render_face(params, emo="neutral", state="IDLE", t=0.0, animate=False,
         if i == 1 and shown.get("eyeStyleR", -1) >= 0:
             st = shown["eyeStyleR"]
         ec = col if shown["color"] == 0 else CYAN
+        edy = shown["eyeDy"]
+        if tickle:
+            edy += int(round(math.sin(t / 80.0 + i * 0.8) * 2))
+            if tickle_shut:
+                st = E_ARC_D
 
         if st == E_ARC:
-            if animate and anim == "pulse":
+            if tickle:
+                k = abs(math.sin(t / 110.0 + i * 0.5))
+                boost = 1.6 if tickle_shut else 1.0
+                arx = 23 + int(round(k * 2 * boost))
+                ary = 18 + int(round(k * 2 * boost))
+                ath = 8 + int(round(k * boost))
+            elif animate and anim == "pulse":
                 arx = 24 + int(round(3 * math.sin(t / 400.0)))
                 ary = 20 + int(round(3 * math.sin(t / 400.0)))
                 ath = 8 + int(round(2 * math.sin(t / 400.0)))
             else:
                 arx, ary, ath = 24, 20, 8
-            mouth_arc(cv, cx, ey + shown["eyeDy"], arx, ary, ath, False, ec)
+            mouth_arc(cv, cx, ey + edy, arx, ary, ath, False, ec)
         elif st == E_ARC_D:
-            mouth_arc(cv, cx, ey + shown["eyeDy"], 24, 20, 8, True, ec)
+            if tickle:
+                k = abs(math.sin(t / 110.0 + i * 0.5))
+                boost = 1.6 if tickle_shut else 1.0
+                mouth_arc(cv, cx, ey + edy, 23 + int(round(k * 2 * boost)),
+                          18 + int(round(k * 2 * boost)),
+                          8 + int(round(k * boost)), True, ec)
+            else:
+                mouth_arc(cv, cx, ey + edy, 24, 20, 8, True, ec)
         elif st == E_CLOSED:
             cv.rrect(cx - 24, ey + shown["eyeDy"] - 3, 48, 6, 3, ec)
         elif st == E_RECT:
@@ -424,13 +465,27 @@ def render_face(params, emo="neutral", state="IDLE", t=0.0, animate=False,
             pr = shown["pupil"]
             if animate and anim == "pulse":
                 pr = max(3, pr + int(round(3 * math.sin(t / 400.0))))
-            draw_eye(cv, cx, ey + shown["eyeDy"], erx,
-                     int(ery * openv), ec, pr, gx, gy)
+            p_erx, p_ery, p_gx, p_gy = erx, ery, gx, gy
+            if tickle:
+                if tickle_peek:
+                    p_erx = max(10, shown["eyeRx"])
+                    p_ery = max(12, int(shown["eyeRy"] * 1.02))
+                    p_gx, p_gy = -11, 7
+                else:
+                    # cuoi khuc khich: mat het lai, long den long lay
+                    p_ery = max(8, int(shown["eyeRy"] * 0.66))
+                    p_gx = shown["gazeX"] + int(round(math.sin(t / 95.0) * 2))
+                    p_gy = shown["gazeY"]
+                    pr = max(5, shown["pupil"] - 1)
+            draw_eye(cv, cx, ey + edy, p_erx,
+                     int(p_ery * openv), ec, pr, p_gx, p_gy)
             # mi mat
             lid = shown["lid"]
             if lid != L_NONE:
-                top = ey + shown["eyeDy"] - shown["eyeRy"] - 2
+                top = ey + edy - shown["eyeRy"] - 2
                 d = shown["lidDepth"]
+                if tickle:
+                    d = max(3, d + (-4 if tickle_peek else 2))
                 rx = shown["eyeRx"]
                 if lid == L_INNER:
                     if left:
@@ -464,6 +519,22 @@ def render_face(params, emo="neutral", state="IDLE", t=0.0, animate=False,
         mx, my = m["mouthX"], m["mouthY"]
         mrx, mry, mth = m["mouthRx"], m["mouthRy"], m["mouthTh"]
         if ms == M_SMILE:
+            if tickle:
+                if tickle_peek:
+                    # cuoi mim ngai nguong
+                    mrx = max(10, mrx - 3)
+                    mry = max(7, mry - 2)
+                    my += 1
+                elif tickle_shut:
+                    # cuoi khuc khich
+                    mrx += 3 + int(round(math.sin(t / 120.0) * 2))
+                    mry += 2 + int(round(abs(math.sin(t / 130.0)) * 2))
+                    my += int(round(math.sin(t / 110.0)))
+                else:
+                    # thich thu, mieng nhun nhe
+                    mrx += int(round(math.sin(t / 130.0) * 1.5))
+                    mry += int(round(abs(math.sin(t / 150.0)) * 1.5))
+                    my += int(round(math.sin(t / 105.0)))
             mouth_arc(cv, mx, my, mrx, mry, mth, True, WHITE)
         elif ms == M_SAD:
             mouth_arc(cv, mx, my, mrx, mry, mth, False, WHITE)
@@ -487,7 +558,15 @@ def render_face(params, emo="neutral", state="IDLE", t=0.0, animate=False,
 
     # ------------------------------------------------------------ phu
     blush_a = shown["blush"]
-    if animate and anim == "blush":
+    if tickle:
+        if tickle_peek:
+            factor = 1.0
+        elif tickle_shut:
+            factor = 0.90 + 0.10 * math.sin(t / 170.0)
+        else:
+            factor = 0.75 + 0.25 * math.sin(t / 210.0)
+        blush_a = min(1.0, shown["blush"] * factor)
+    elif animate and anim == "blush":
         blush_a = shown["blush"] * (0.65 + 0.35 * math.sin(t / 600.0))
     if blush_a > 0.02:
         cv.soft_ellipse(62, 152, 20, 11, BLUSH, blush_a)
@@ -524,6 +603,32 @@ def render_face(params, emo="neutral", state="IDLE", t=0.0, animate=False,
                 if yy < W - 6:
                     cv.circle(xi - 6 + (k % 2) * 3, yy, 3, (90, 170, 255))
                     cv.circle(xi - 6 + (k % 2) * 3, yy - 10, 2, (120, 190, 255))
+
+    # ------------------------------------------------------------ tickled (ngai nguong, bi choc gheo)
+    if tickle:
+        # tim hong nho bay len khi thich thu duoc choc gheo
+        if not tickle_shut:
+            bob = math.sin(t / 260.0)
+            if tickle_peek:
+                draw_heart(cv, 188, 52 + int(round(bob * 3)), 7, (255, 150, 175))
+            else:
+                draw_heart(cv, 52, 56 + int(round(bob * 3)), 6, (255, 150, 175))
+                draw_heart(cv, 192, 68 + int(round(-bob * 2)), 5, (255, 170, 190))
+        # giot nuoc mat cuoi khi nhim mat cuoi khuc khich
+        if tickle_shut:
+            drop = ((t % 800.0) / 800.0)
+            for xi in (60, 180):
+                yy = ey + shown["eyeRy"] + 10 + int(drop * 26)
+                if yy < W - 8:
+                    cv.circle(xi, yy, 3, (120, 190, 255))
+                    cv.circle(xi, yy - 8, 2, (170, 220, 255))
+        # vet run nhe hai ben khi bi choc gheo
+        if not tickle_peek:
+            for sgn in (-1, 1):
+                rr = 78 + int(round(abs(math.sin(t / 140.0)) * 3))
+                x1 = 120 + sgn * rr
+                y1 = 120 + int(round(math.sin(t / 100.0) * 2))
+                cv.circle(x1, y1, 2, (190, 190, 190))
 
     return cv.im.resize((W, W), Image.LANCZOS)
 
@@ -660,7 +765,7 @@ class Tuner:
         btns.pack(fill=tk.X, pady=(8, 0))
         tk.Button(btns, text="Luu JSON", command=self.save_json).pack(side=tk.LEFT, padx=2)
         tk.Button(btns, text="Reset", command=self.reset).pack(side=tk.LEFT, padx=2)
-        tk.Button(btns, text="Xem 32", command=self.show_sheet).pack(side=tk.LEFT, padx=2)
+        tk.Button(btns, text="Xem %d" % len(EMOTIONS), command=self.show_sheet).pack(side=tk.LEFT, padx=2)
 
         btns2 = tk.Frame(info)
         btns2.pack(fill=tk.X, pady=4)
@@ -744,7 +849,7 @@ class Tuner:
     # ------------------------------------------------------------ events
     def on_preset(self, _=None):
         name = self.cb_preset.get()
-        if not messagebox.askyesno("Preset", "Nap preset '%s' cho ca 32 emotion?" % name):
+        if not messagebox.askyesno("Preset", "Nap preset '%s' cho ca %d emotion?" % (name, len(EMOTIONS))):
             return
         src = PRESETS[name]
         self.params = {e: copy.deepcopy(src[e]) for e in EMOTIONS}
@@ -861,7 +966,7 @@ class Tuner:
                 messagebox.showerror("Loi", str(ex))
 
     def reset(self):
-        if not messagebox.askyesno("Reset", "Tra toan bo 32 emotion ve mac dinh?"):
+        if not messagebox.askyesno("Reset", "Tra toan bo %d emotion ve mac dinh?" % len(EMOTIONS)):
             return
         self.params = {e: copy.deepcopy(DEFAULTS[e]) for e in EMOTIONS}
         self.refresh_all()
@@ -880,7 +985,7 @@ class Tuner:
     # ------------------------------------------------------------ sheet
     def show_sheet(self):
         top = tk.Toplevel(self.root)
-        top.title("32 emotion")
+        top.title("%d emotion" % len(EMOTIONS))
         cell = 120
         cols = 8
         self._sheet_imgs = []
