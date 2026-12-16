@@ -52,7 +52,7 @@ EMOTIONS = [
     "playful", "sad", "angry", "furious", "disappointed", "frustrated", "lonely",
     "guilty", "shy", "curious", "confused", "surprised", "thinking", "focused",
     "suspicious", "bored", "sleepy", "sleeping", "tired", "sick", "dizzy",
-    "wink", "winking", "crying",
+    "wink", "winking", "crying", "tickled",
 ]
 
 # eyeStyle
@@ -238,6 +238,9 @@ TUNED.update({
     "dizzy":     mk(eyeRx=26, eyeRy=30, pupil=5, gazeX=0, gazeY=2,
                     mouthStyle=M_WAVY, mouthX=120, mouthY=176,
                     mouthRx=12, mouthRy=6),
+    "tickled":   mk(eyeStyle=E_ARC, eyeDy=14, mouthStyle=M_SMILE,
+                    mouthX=120, mouthY=164, mouthRx=40, mouthRy=24,
+                    mouthTh=7, blush=0.50),
 })
 
 DEFAULTS = TUNED
@@ -259,6 +262,7 @@ ANIM = {
     "frustrated": "shake",
     "sleepy":     "zzz",      # z z troi len
     "sleeping":   "zzz",
+    "tickled":    "giggle",   # cuoi run: mat nhap nhay, mieng rung, may hong nhip
 }
 
 SAVE_FILE = "face_params.json"

@@ -71,7 +71,7 @@ enum Emo : uint8_t {
   E_NEUTRAL, E_HAPPY, E_EXCITED, E_JOYFUL, E_LOVE, E_PROUD, E_RELAXED, E_GRATEFUL, E_PLAYFUL,
   E_SAD, E_ANGRY, E_FURIOUS, E_DISAPPOINTED, E_FRUSTRATED, E_LONELY, E_GUILTY, E_SHY,
   E_CURIOUS, E_CONFUSED, E_SURPRISED, E_THINKING, E_FOCUSED, E_SUSPICIOUS, E_BORED,
-  E_SLEEPY, E_SLEEPING, E_TIRED, E_SICK, E_DIZZY, E_WINK, E_WINKING, E_CRYING, E_COUNT
+  E_SLEEPY, E_SLEEPING, E_TIRED, E_SICK, E_DIZZY, E_WINK, E_WINKING, E_CRYING, E_TICKLED, E_COUNT
 };
 
 #include "face_params.h"
@@ -218,6 +218,7 @@ Emo parseEmo(const String& raw) {
   if (s == "wink" || s == "nhay_mat") return E_WINK;
   if (s == "winking" || s == "nhay_mat_2") return E_WINKING;
   if (s == "crying" || s == "khoc" || s == "khoc_loc" || s == "khoc_lóc") return E_CRYING;
+  if (s == "tickled" || s == "choc_cuoi" || s == "tickle" || s == "cuoi_run" || s == "di_cuoi") return E_TICKLED;
   return E_NEUTRAL;
 }
 
@@ -353,6 +354,7 @@ int animType(Emo e) {
   switch (e) {
     case E_DIZZY: return 1;                       // spin
     case E_CRYING: return 2;                      // tears
+    case E_TICKLED: return 7;                     // giggle: mat nhap nhay, miệng rung
     case E_EXCITED: case E_SURPRISED: return 3;   // pulse
     case E_HAPPY: case E_JOYFUL: case E_LOVE: case E_PLAYFUL: return 4; // blush
     case E_ANGRY: case E_FURIOUS: case E_FRUSTRATED: return 5; // shake
@@ -371,6 +373,7 @@ void drawFace() {
 
   uint16_t ec = (state == ST_LISTEN) ? CYAN : WHITE;
   float open = blinkOpen(t);
+  if (anim == 7) open = 0.35f + 0.65f * (sinf(t / 110.0f) > 0 ? 1.0f : 0.0f); // giggle: mat nhap nhay nhanh
   int ex[2] = {78, 162};
   const int ey = 100;
 
@@ -380,18 +383,22 @@ void drawFace() {
 
   float pulseSc = 1.0f;
   if (anim == 3) pulseSc = 1.0f + 0.08f * sinf(t / 400.0f);
+  if (anim == 7) pulseSc = 1.0f + 0.18f * sinf(t / 140.0f); // giggle: mat + miệng co giãn nhanh
 
   float blushA = f.blush;
   if (anim == 4) blushA = f.blush * (0.65f + 0.35f * sinf(t / 600.0f));
+  if (anim == 7) blushA = f.blush * (0.5f + 0.5f * sinf(t / 250.0f)); // giggle: má hồng nhip nhấp
 
   int gX, gY;
   if (anim == 1) { gX = (int)(cosf(t / 250.0f) * 6); gY = (int)(sinf(t / 250.0f) * 5); }
   else if (anim == 5) { gX = (int)(sinf(t / 80.0f) * 4); gY = (int)(sinf(t / 110.0f) * 2); }
+  else if (anim == 7) { gX = (int)(sinf(t / 90.0f) * 7); gY = (int)(cosf(t / 130.0f) * 5); } // giggle: nhin xung quanh
   else { gX = (int)(sinf(t / 1700.0f) * f.gazeX); gY = (int)(sinf(t / 2300.0f) * f.gazeY); }
   if (state == ST_THINK) { gX = 10; gY = -12; }
 
   int pr = f.pupil;
   if (anim == 3) pr = max(3, pr + (int)(sinf(t / 400.0f) * 3));
+  if (anim == 7) pr = max(3, pr + (int)(sinf(t / 150.0f) * 4)); // giggle: pupil nhap nhay
 
   for (int i = 0; i < 2; i++) {
     int cx = ex[i];
@@ -406,11 +413,13 @@ void drawFace() {
     if (es == 1) {            // arc ^
       int arx = 24, ary = 20, ath = 8;
       if (anim == 3) { arx += (int)(sinf(t / 400.0f) * 3); ary += (int)(sinf(t / 400.0f) * 3); ath += (int)(sinf(t / 400.0f) * 2); }
+      if (anim == 7) { arx += (int)(sinf(t / 110.0f) * 4); ary += (int)(sinf(t / 110.0f) * 4); ath += (int)(sinf(t / 110.0f) * 2); }
       if (arx < 8) arx = 8; if (ary < 6) ary = 6; if (ath < 2) ath = 2;
       mouthArc(cx, ey + f.eyeDy, arx, ary, ath, false, ec);
     } else if (es == 4) {     // arc u
       int arx = 24, ary = 20, ath = 8;
       if (anim == 3) { arx += (int)(sinf(t / 400.0f) * 3); ary += (int)(sinf(t / 400.0f) * 3); ath += (int)(sinf(t / 400.0f) * 2); }
+      if (anim == 7) { arx += (int)(sinf(t / 110.0f) * 4); ary += (int)(sinf(t / 110.0f) * 4); ath += (int)(sinf(t / 110.0f) * 2); }
       if (arx < 8) arx = 8; if (ary < 6) ary = 6; if (ath < 2) ath = 2;
       mouthArc(cx, ey + f.eyeDy, arx, ary, ath, true, ec);
     } else if (es == 2) {     // closed bar
@@ -454,6 +463,7 @@ void drawFace() {
   int mx = f.mouthX, my = f.mouthY;
   int mrx = f.mouthRx, mry = f.mouthRy, mth = f.mouthTh, mR = f.mouthR;
   if (anim == 3) { mrx += (int)(sinf(t / 400.0f) * 3); mry += (int)(sinf(t / 400.0f) * 2); mth += (int)(sinf(t / 400.0f) * 2); }
+  if (anim == 7) { mrx += (int)(sinf(t / 150.0f) * 5); mry += (int)(sinf(t / 150.0f) * 4); mth += (int)(sinf(t / 150.0f) * 3); } // giggle: miệng rung
   if (mrx < 2) mrx = 2; if (mry < 1) mry = 1; if (mth < 1) mth = 1;
 
   if (state == ST_SPEAK) {

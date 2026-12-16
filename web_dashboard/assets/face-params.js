@@ -705,6 +705,28 @@ window.FACE_PARAMS = {
       "blush": 0.0,
       "extra": 0,
       "color": 0
+    },
+    "tickled": {
+      "eyeStyle": 1,
+      "eyeStyleR": -1,
+      "eyeRx": 24,
+      "eyeRy": 28,
+      "pupil": 12,
+      "gazeX": 0,
+      "gazeY": -2,
+      "eyeDy": 14,
+      "lid": 0,
+      "lidDepth": 34,
+      "mouthStyle": 0,
+      "mouthX": 120,
+      "mouthY": 164,
+      "mouthRx": 40,
+      "mouthRy": 24,
+      "mouthTh": 7,
+      "mouthR": 2,
+      "blush": 0.5,
+      "extra": 0,
+      "color": 0
     }
   }
 };
